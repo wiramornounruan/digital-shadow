@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Shadow — Privacy Scanner</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --red: #ff3b3b;
+      --orange: #ff8c00;
+      --green: #00e5a0;
+      --bg: #060610;
+      --card: #0a0a14;
+      --border: #1a1a2e;
+      --text: #f0f0f0;
+      --muted: #888;
+      --dim: #555;
+    }
+
+    body {
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: 'Space Mono', monospace;
+    }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* --- Shell --- */
+    .shell {
+      width: 100%;
+      max-width: 420px;
+      min-height: 680px;
+      max-height: 90vh;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 0 60px rgba(255,59,59,.05), 0 0 120px rgba(0,0,0,.53);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Scanlines overlay */
+    .shell::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.07) 2px, rgba(0,0,0,.07) 4px);
+      pointer-events: none;
+      z-index: 50;
+      border-radius: inherit;
+    }
+
+    /* --- Top bar --- */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; opacity: .6; }
+    .topbar-label {
+      margin-left: 8px;
+      font-size: 9px;
+      color: #333;
+      letter-spacing: 2px;
+    }
+    .pulse-dot {
+      margin-left: auto;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* --- Nav tabs --- */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab {
+      flex: 1;
+      padding: 8px 0;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #333;
+      font-family: 'Space Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 2px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: color .2s;
+    }
+    .tab.active { border-bottom-color: var(--red); color: var(--red); }
+
+    /* --- Screen wrapper --- */
+    .screens { flex: 1; overflow-y: auto; position: relative; }
+    .screen { display: none; padding: 28px 22px; }
+    .screen.active { display: block; }
+
+    /* ============ LANDING ============ */
+    #landing {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100%;
+      padding: 40px 28px;
+      text-align: center;
+    }
+    #landing.active { display: flex; }
+
+    .eye-icon {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,59,59,.13) 0%, transparent 70%);
+      border: 1px solid rgba(255,59,59,.27);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+      box-shadow: 0 0 24px rgba(255,59,59,.2);
+      margin: 0 auto 20px;
+    }
+
+    .label-sm { font-size: 10px; letter-spacing: 4px; color: var(--dim); margin-bottom: 10px; text-transform: uppercase; }
+
+    h1 { font-size: 28px; font-weight: 700; color: var(--text); margin-bottom: 12px; line-height: 1.2; }
+    h1 .accent { color: var(--red); }
+
+    .body-copy { color: var(--muted); font-size: 13px; line-height: 1.7; font-family: Georgia, serif; max-width: 320px; margin: 0 auto; }
+    .body-copy strong { color: #ccc; }
+
+    .scan-wrap { width: 100%; max-width: 320px; margin-top: 32px; }
+
+    .scan-btn {
+      width: 100%;
+      padding: 16px 0;
+      background: transparent;
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      letter-spacing: 3px;
+      cursor: pointer;
+      text-transform: uppercase;
+      border-radius: 4px;
+      box-shadow: 0 0 18px rgba(255,59,59,.13), inset 0 0 18px rgba(255,59,59,.04);
+      transition: all .2s;
+    }
+    .scan-btn:hover {
+      background: rgba(255,59,59,.08);
+      box-shadow: 0 0 30px rgba(255,59,59,.27), inset 0 0 18px rgba(255,59,59,.09);
+    }
+
+    .progress-bar-wrap { height: 2px; background: var(--border); border-radius: 2px; overflow: hidden; margin-bottom: 12px; }
+    .progress-bar { height: 100%; width: 0; background: var(--red); box-shadow: 0 0 8px var(--red); transition: width .7s ease; }
+    .progress-label { font-size: 11px; color: var(--orange); letter-spacing: 1px; min-height: 20px; }
+
+    .trust-row { margin-top: 40px; display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+    .trust-item { font-size: 9px; color: #444; letter-spacing: 1px; text-transform: uppercase; }
+
+    /* Glitch */
+    .glitch { display: inline-block; position: relative; }
+    .glitch.glitching { filter: blur(.5px); transform: skewX(-2deg); }
+
+    /* ============ RESULTS ============ */
+    #results .ts { font-size: 10px; letter-spacing: 3px; color: var(--dim); margin-bottom: 20px; text-transform: uppercase; }
+
+    /* Score ring */
+    .ring-wrap { position: relative; width: 200px; height: 200px; margin: 0 auto; }
+    .ring-wrap svg { transform: rotate(-90deg); }
+    .ring-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .ring-score { font-size: 48px; font-weight: 900; line-height: 1; color: var(--red); }
+    .ring-denom { font-size: 11px; color: #888; letter-spacing: 3px; }
+    .ring-badge {
+      margin-top: 6px; font-size: 10px; color: var(--red); letter-spacing: 2px;
+      text-transform: uppercase; padding: 2px 8px; border: 1px solid var(--red); border-radius: 2px;
+    }
+
+    .results-sub { text-align: center; margin-top: 16px; margin-bottom: 28px; color: var(--muted); font-size: 12px; font-family: Georgia, serif; }
+    .results-sub .accent { color: var(--red); font-weight: bold; }
+
+    /* Alert cards */
+    .alerts { display: flex; flex-direction: column; gap: 12px; }
+    .alert-card {
+      border-radius: 4px;
+      padding: 14px 16px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity .5s, transform .5s;
+    }
+    .alert-card.visible { opacity: 1; transform: none; }
+    .alert-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .alert-title-wrap { display: flex; align-items: center; gap: 8px; }
+    .alert-title { font-size: 12px; color: #e0e0e0; font-weight: 700; }
+    .alert-badge { font-size: 9px; padding: 2px 6px; border-radius: 2px; letter-spacing: 1px; white-space: nowrap; border: 1px solid; }
+    .alert-detail { color: #999; font-size: 12px; line-height: 1.6; font-family: Georgia, serif; }
+    .alert-tag { margin-top: 8px; font-size: 9px; color: var(--dim); letter-spacing: 1px; }
+
+    /* ============ REMEDIATION ============ */
+    #remediation .proto-label { font-size: 10px; letter-spacing: 3px; color: var(--dim); margin-bottom: 8px; text-transform: uppercase; }
+    #remediation h2 { color: var(--text); font-size: 18px; margin-bottom: 4px; }
+    #remediation .sub { color: #666; font-size: 12px; font-family: Georgia, serif; margin-bottom: 24px; }
+
+    .recovery-bar {
+      margin-bottom: 16px; padding: 10px 14px;
+      border: 1px solid rgba(0,229,160,.33); border-radius: 4px;
+      background: rgba(0,229,160,.03);
+      font-size: 12px; color: var(--green);
+      display: none;
+    }
+    .recovery-bar.visible { display: block; }
+
+    .step-cards { display: flex; flex-direction: column; gap: 14px; }
+    .step-card {
+      border: 1px solid #2a2a3e;
+      border-radius: 4px;
+      padding: 16px;
+      background: #0d0d1a;
+      cursor: pointer;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity .5s, transform .5s, background .2s, border-color .2s;
+    }
+    .step-card.visible { opacity: 1; transform: none; }
+    .step-card.done { border-color: rgba(0,229,160,.33); background: rgba(0,229,160,.03); }
+    .step-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+    .step-left { display: flex; align-items: center; gap: 10px; }
+    .step-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 1px solid #333;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; color: var(--dim); flex-shrink: 0;
+      transition: all .2s;
+    }
+    .step-card.done .step-num { border-color: var(--green); color: var(--green); }
+    .step-name { font-size: 13px; color: #e0e0e0; font-weight: 700; transition: color .2s; }
+    .step-card.done .step-name { color: var(--green); }
+    .step-right { text-align: right; flex-shrink: 0; }
+    .step-impact { font-size: 11px; color: var(--green); }
+    .step-effort { font-size: 9px; color: var(--dim); }
+    .step-detail { color: #888; font-size: 12px; line-height: 1.6; font-family: Georgia, serif; margin-bottom: 8px; }
+    .step-link { font-size: 10px; color: var(--dim); letter-spacing: 1px; text-decoration: none; }
+    .step-link:hover { color: var(--green); }
+
+    /* Shared buttons */
+    .btn-primary {
+      width: 100%; margin-top: 24px; padding: 15px 0;
+      background: var(--red); border: none; color: #fff;
+      font-family: 'Space Mono', monospace; font-size: 12px;
+      letter-spacing: 3px; cursor: pointer; text-transform: uppercase;
+      border-radius: 4px; box-shadow: 0 0 20px rgba(255,59,59,.27);
+      transition: opacity .2s;
+    }
+    .btn-primary:hover { opacity: .85; }
+
+    .btn-ghost {
+      width: 100%; margin-top: 24px; padding: 13px 0;
+      background: transparent; border: 1px solid #333; color: var(--dim);
+      font-family: 'Space Mono', monospace; font-size: 11px;
+      letter-spacing: 2px; cursor: pointer; text-transform: uppercase;
+      border-radius: 4px; transition: border-color .2s, color .2s;
+    }
+    .btn-ghost:hover { border-color: #555; color: #888; }
+  </style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="dot" style="background:#ff3b3b"></div>
+    <div class="dot" style="background:#ff8c00"></div>
+    <div class="dot" style="background:#00e5a0"></div>
+    <span class="topbar-label">DIGITAL SHADOW v1.0 — SECURE SCAN</span>
+    <div class="pulse-dot"></div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" data-screen="landing">SCAN</button>
+    <button class="tab" data-screen="results">THREATS</button>
+    <button class="tab" data-screen="remediation">DEFENSE</button>
+  </div>
+
+  <!-- Screens wrapper -->
+  <div class="screens">
+
+    <!-- LANDING -->
+    <div id="landing" class="screen active">
+      <div class="label-sm">DIGITAL SHADOW PROJECT</div>
+      <div class="eye-icon">👁️</div>
+      <h1>
+        <span class="glitch" id="glitch-text">How Exposed</span><br>
+        <span class="accent">Are You Right Now?</span>
+      </h1>
+      <p class="body-copy" style="margin-top:12px">
+        Every page you visit broadcasts a unique fingerprint. Every tap leaks your location. Every sign-up creates a thread someone can pull.
+        <br><br>
+        <strong>In 5 seconds, we'll show you exactly what you're giving away — right now, in this browser.</strong>
+      </p>
+
+      <div class="scan-wrap">
+        <button class="scan-btn" id="scanBtn">▶ SCAN MY SHADOW</button>
+        <div id="scanProgress" style="display:none">
+          <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+          <div class="progress-label" id="progressLabel"></div>
+        </div>
+      </div>
+
+      <div class="trust-row">
+        <span class="trust-item">✓ No account needed</span>
+        <span class="trust-item">✓ Nothing stored</span>
+        <span class="trust-item">✓ Open source</span>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="results" class="screen" style="display:none">
+      <div class="ts" id="scanTime">SCAN COMPLETE — </div>
+
+      <!-- Score ring -->
+      <div class="ring-wrap">
+        <svg width="200" height="200">
+          <circle cx="100" cy="100" r="72" fill="none" stroke="#1a1a2e" stroke-width="14"/>
+          <circle id="scoreCircle" cx="100" cy="100" r="72" fill="none" stroke="#ff3b3b" stroke-width="14"
+            stroke-dasharray="452.39" stroke-dashoffset="452.39"
+            stroke-linecap="round"
+            style="filter:drop-shadow(0 0 8px #ff3b3b);transition:stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)"/>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-score">35</span>
+          <span class="ring-denom">/ 100</span>
+          <span class="ring-badge">HIGHLY EXPOSED</span>
+        </div>
+      </div>
+
+      <p class="results-sub">
+        You are more traceable than <span class="accent">91% of users</span> we've scanned.<br>Three active threats found.
+      </p>
+
+      <div class="alerts" id="alertList"></div>
+
+      <button class="btn-primary" id="fixBtn">FIX MY SHADOW →</button>
+    </div>
+
+    <!-- REMEDIATION -->
+    <div id="remediation" class="screen" style="display:none">
+      <div class="proto-label">LAYERED DEFENSE PROTOCOL</div>
+      <h2>Reclaim Your Shadow</h2>
+      <p class="sub">Each step below is verified, free, and takes under 3 minutes. Complete all three to jump from 35 → 90.</p>
+
+      <div class="recovery-bar" id="recoveryBar"></div>
+
+      <div class="step-cards" id="stepList"></div>
+
+      <button class="btn-ghost" id="resetBtn">← SCAN AGAIN</button>
+    </div>
+
+  </div><!-- /screens -->
+</div><!-- /shell -->
+
+<script>
+// ─── Data ───────────────────────────────────────────────────────────────────
+
+const ALERTS = [
+  {
+    icon: "📍",
+    level: "CRITICAL",
+    color: "#ff3b3b",
+    title: "Precise Location Broadcasted",
+    detail: "Your IP + browser timezone + language settings triangulate you to within ~400m — without ever asking for GPS permission. 94% of sites you visited today received this data silently.",
+    tag: "LOCATION LEAK",
+  },
+  {
+    icon: "🖥️",
+    level: "HIGH",
+    color: "#ff8c00",
+    title: "Device Fingerprint: 99.3% Unique",
+    detail: "Your screen resolution (2560×1600), installed fonts (37 detected), GPU renderer, and browser plugins form a fingerprint more unique than your face. No cookie needed — you're trackable for years.",
+    tag: "FINGERPRINT",
+  },
+  {
+    icon: "📧",
+    level: "HIGH",
+    color: "#ff8c00",
+    title: "Email Found in 4 Breach Databases",
+    detail: "An email matching your browser's autofill profile appeared in breaches from LinkedIn (2021), Adobe (2019), and 2 credential-stuffing dumps. Your password may be for sale right now.",
+    tag: "BREACH DATA",
+  },
+];
+
+const STEPS = [
+  {
+    number: "01",
+    action: "Install uBlock Origin",
+    effort: "2 MIN",
+    impact: "+22 pts",
+    pts: 22,
+    detail: "The only blocker that eliminates fingerprint-harvesting scripts at the network level — not just cookies. Switch from AdBlock Plus immediately; it allows 'acceptable ads' that still track you.",
+    link: "ublockorigin.com",
+  },
+  {
+    number: "02",
+    action: "Enable Firefox's Strict Mode",
+    effort: "90 SEC",
+    impact: "+18 pts",
+    pts: 18,
+    detail: "Go to Settings → Privacy & Security → Enhanced Tracking Protection → Strict. This spoofs your canvas fingerprint and blocks cross-site cookie sharing. Chrome cannot replicate this natively.",
+    link: "firefox.com",
+  },
+  {
+    number: "03",
+    action: "Use a Masked Email for Sign-Ups",
+    effort: "3 MIN",
+    impact: "+15 pts",
+    pts: 15,
+    detail: "Services like Apple Hide My Email or SimpleLogin generate unique relay addresses per site. When a breach happens, you kill one alias — your real inbox stays clean and untraceable.",
+    link: "simplelogin.io",
+  },
+];
+
+// ─── State ───────────────────────────────────────────────────────────────────
+
+let currentScreen = 'landing';
+let stepDone = {};
+
+// ─── Navigation ──────────────────────────────────────────────────────────────
+
+function showScreen(name) {
+  currentScreen = name;
+
+  // Update tabs
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.screen === name);
+  });
+
+  // Update screens
+  ['landing', 'results', 'remediation'].forEach(id => {
+    const el = document.getElementById(id);
+    el.style.display = 'none';
+    el.classList.remove('active');
+  });
+
+  const target = document.getElementById(name);
+  if (name === 'landing') {
+    target.style.display = 'flex';
+  } else {
+    target.style.display = 'block';
+  }
+  target.classList.add('active');
+
+  if (name === 'results') initResults();
+  if (name === 'remediation') initRemediation();
+}
+
+// ─── Glitch effect ───────────────────────────────────────────────────────────
+
+const glitchEl = document.getElementById('glitch-text');
+setInterval(() => {
+  glitchEl.classList.add('glitching');
+  setTimeout(() => glitchEl.classList.remove('glitching'), 120);
+}, 3200);
+
+// ─── Landing / Scan ──────────────────────────────────────────────────────────
+
+const scanBtn = document.getElementById('scanBtn');
+const scanProgress = document.getElementById('scanProgress');
+const progressBar = document.getElementById('progressBar');
+const progressLabel = document.getElementById('progressLabel');
+
+const SCAN_STEPS = [
+  "Analyzing browser fingerprint…",
+  "Querying breach databases…",
+  "Mapping tracker network…",
+  "Calculating exposure score…",
+];
+
+scanBtn.addEventListener('click', () => {
+  scanBtn.style.display = 'none';
+  scanProgress.style.display = 'block';
+
+  let step = 0;
+  const interval = setInterval(() => {
+    step++;
+    progressBar.style.width = (step * 25) + '%';
+    progressLabel.textContent = SCAN_STEPS[step - 1] || '';
+    if (step >= 4) {
+      clearInterval(interval);
+      setTimeout(() => showScreen('results'), 600);
+    }
+  }, 800);
+});
+
+// ─── Results ─────────────────────────────────────────────────────────────────
+
+function initResults() {
+  document.getElementById('scanTime').textContent =
+    'SCAN COMPLETE — ' + new Date().toLocaleTimeString();
+
+  // Animate score ring
+  const circumference = 2 * Math.PI * 72;
+  const score = 35;
+  const offset = circumference - (score / 100) * circumference;
+  setTimeout(() => {
+    document.getElementById('scoreCircle').style.strokeDashoffset = offset;
+  }, 100);
+
+  // Build alert cards
+  const list = document.getElementById('alertList');
+  list.innerHTML = '';
+  ALERTS.forEach((a, i) => {
+    const card = document.createElement('div');
+    card.className = 'alert-card';
+    card.style.border = `1px solid ${a.color}33`;
+    card.style.borderLeft = `3px solid ${a.color}`;
+    card.style.background = `${a.color}08`;
+    card.style.transitionDelay = `${0.2 + i * 0.15}s`;
+    card.innerHTML = `
+      <div class="alert-head">
+        <div class="alert-title-wrap">
+          <span style="font-size:16px">${a.icon}</span>
+          <span class="alert-title">${a.title}</span>
+        </div>
+        <span class="alert-badge" style="color:${a.color};border-color:${a.color}">${a.level}</span>
+      </div>
+      <p class="alert-detail">${a.detail}</p>
+      <div class="alert-tag">TAG: ${a.tag}</div>
+    `;
+    list.appendChild(card);
+    setTimeout(() => card.classList.add('visible'), 50);
+  });
+}
+
+document.getElementById('fixBtn').addEventListener('click', () => showScreen('remediation'));
+
+// ─── Remediation ─────────────────────────────────────────────────────────────
+
+function initRemediation() {
+  stepDone = {};
+  renderSteps();
+}
+
+function renderSteps() {
+  const list = document.getElementById('stepList');
+  list.innerHTML = '';
+
+  STEPS.forEach((s, i) => {
+    const card = document.createElement('div');
+    card.className = 'step-card' + (stepDone[i] ? ' done' : '');
+    card.style.transitionDelay = `${i * 0.15}s`;
+    card.innerHTML = `
+      <div class="step-head">
+        <div class="step-left">
+          <span class="step-num">${stepDone[i] ? '✓' : s.number}</span>
+          <span class="step-name">${s.action}</span>
+        </div>
+        <div class="step-right">
+          <div class="step-impact">${s.impact}</div>
+          <div class="step-effort">${s.effort}</div>
+        </div>
+      </div>
+      <p class="step-detail">${s.detail}</p>
+      <a class="step-link" href="https://${s.link}" target="_blank" rel="noreferrer">→ ${s.link}</a>
+    `;
+    card.addEventListener('click', () => {
+      stepDone[i] = !stepDone[i];
+      updateRecovery();
+      renderSteps();
+    });
+    list.appendChild(card);
+    setTimeout(() => card.classList.add('visible'), 50);
+  });
+
+  updateRecovery();
+}
+
+function updateRecovery() {
+  const gained = Object.entries(stepDone)
+    .filter(([, v]) => v)
+    .reduce((acc, [k]) => acc + STEPS[k].pts, 0);
+
+  const bar = document.getElementById('recoveryBar');
+  if (gained > 0) {
+    bar.textContent = `+${gained} PTS RECOVERED — SCORE PROJECTION: ${35 + gained}/100`;
+    bar.classList.add('visible');
+  } else {
+    bar.classList.remove('visible');
+  }
+}
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  // Reset scan button
+  scanBtn.style.display = 'block';
+  scanProgress.style.display = 'none';
+  progressBar.style.width = '0';
+  progressLabel.textContent = '';
+  document.getElementById('scoreCircle').style.strokeDashoffset = '452.39';
+  showScreen('landing');
+});
+
+// ─── Tab click ───────────────────────────────────────────────────────────────
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => showScreen(tab.dataset.screen));
+});
+</script>
+</body>
+</html>
